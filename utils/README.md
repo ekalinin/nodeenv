@@ -29,14 +29,18 @@ Use `--source PATH` and `--venv PATH` for different directory names. Defaults
 are relative to the working directory, so the utility can stay in `utils`.
 
 - Missing files and directories are moved without overwriting existing ones.
-- Existing destination files win; their source copies remain in `env`.
-- Activation and deactivation are patched for CMD, PowerShell and Git Bash.
-- Repeated runs leave recognized patches unchanged. Unknown layouts stop the
-  operation before any files are moved.
-- After success, the utility reports that you can delete `env`; it never
-  deletes the source directory itself.
+  If a move fails, the utility rolls back completed moves and reports any
+  entries it could not restore.
+- Existing destination entries are kept and their source copies are listed
+  as skipped. Review those copies before removing `env`.
+- The utility runs this checkout's `nodeenv -p` with the installed Node
+  version to set up activation and deactivation for CMD, PowerShell and
+  Git Bash. If activation fails, the moved files stay in `.venv` so you can
+  fix the error and retry.
+- The utility suggests removing `env` only if no entries were skipped and
+  activation succeeded.
 
 Requires Windows, Python 3.10+, and source/target directories on the same
-filesystem. The Python venv must already exist. Only recognized CPython
-activation layouts are accepted. Editing a signed `Activate.ps1` removes
-its original signature; PowerShell's execution policy is not changed.
+filesystem. The Python venv must already exist. Editing a signed
+`Activate.ps1` invalidates its original signature. The utility leaves
+PowerShell's execution policy unchanged.

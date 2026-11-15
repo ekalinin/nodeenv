@@ -735,7 +735,11 @@ def writefile(dest, content, overwrite=True, append=False):
     else:
         with open(dest, 'rb') as f:
             c = f.read()
-        if content in c:
+        existing = c
+        if append:
+            content = content.replace(b'\r\n', b'\n')
+            existing = c.replace(b'\r\n', b'\n')
+        if content in existing:
             logger.debug(' * Content %s already in place', dest)
             return
 
@@ -752,13 +756,16 @@ def writefile(dest, content, overwrite=True, append=False):
             # Editing the script voids that signature either way
             # https://github.com/ekalinin/nodeenv/issues/243
             head, signature, rest = c.partition(PS1_SIGNATURE)
+            first_line = c.partition(b'\n')[0]
+            newline = b'\r\n' if first_line.endswith(b'\r') else b'\n'
+            content = content.replace(b'\n', newline)
             # and the appended part starts on a line of its own: a
             # "deactivate.bat" ending with `:END` and no newline would
             # swallow the first appended line into the label
             if head and not head.endswith(b'\n'):
-                head += b'\n'
+                head += newline
             if signature and not content.endswith(b'\n'):
-                content += b'\n'
+                content += newline
             with open(dest, 'wb') as f:
                 f.write(head + content + signature + rest)
             return

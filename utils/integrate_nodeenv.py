@@ -18,6 +18,33 @@ import sys
 from pathlib import Path
 
 
+BASH_DEACTIVATE = re.compile(
+    rb'(?m)^deactivate[ \t]*\(\)[ \t]*\{[ \t]*(\r?\n)')
+PYTHON_ACTIVATION = {
+    'activate': (
+        BASH_DEACTIVATE,
+        rb'(?m)^[ \t]*(?:export[ \t]+)?VIRTUAL_ENV=.',
+    ),
+    'activate.bat': (
+        rb'(?im)^[ \t]*set[ \t]+"?VIRTUAL_ENV=.',
+        rb'(?im)^[ \t]*set[ \t]+"?PATH=%VIRTUAL_ENV%\\Scripts;',
+    ),
+    'deactivate.bat': (
+        rb'(?im)^[ \t]*set[ \t]+"?VIRTUAL_ENV="?\r?$',
+        rb'(?im)^[ \t]*set[ \t]+"?PATH=%_OLD_VIRTUAL_PATH%',
+    ),
+    'Activate.ps1': (
+        rb'(?im)^function[ \t]+global:deactivate\b',
+        rb'(?im)^\$env:VIRTUAL_ENV[ \t]*=[ \t]*\$VenvDir\b',
+    ),
+}
+BASH_NODE_TEARDOWN = (
+    b'    if declare -F deactivate_node >/dev/null; then\n'
+    b'        deactivate_node "$@"\n'
+    b'    fi\n'
+)
+
+
 def is_link(path):
     # Path.is_junction() is unavailable on Python 3.10 and 3.11.
     attributes = getattr(path.lstat(), 'st_file_attributes', 0)
@@ -90,6 +117,28 @@ def move_entries(moves):
         raise
 
 
+def validate_python_activation(scripts):
+    for name, patterns in PYTHON_ACTIVATION.items():
+        path = scripts / name
+        if not path.is_file() or is_link(path):
+            raise ValueError(f'Missing or unsafe Python activation script: '
+                             f'{path}')
+        content = path.read_bytes()
+        if not all(re.search(pattern, content) for pattern in patterns):
+            raise ValueError(f'Unsupported Python activation script: {path}')
+
+
+def connect_bash_deactivation(path):
+    content = path.read_bytes()
+    deactivate = BASH_DEACTIVATE.search(content)
+    if deactivate is None:
+        raise ValueError(f'Unsupported Python activation script: {path}')
+    hook = BASH_NODE_TEARDOWN.replace(b'\n', deactivate[1])
+    offset = deactivate.end()
+    if not content.startswith(hook, offset):
+        path.write_bytes(content[:offset] + hook + content[offset:])
+
+
 def activate_venv(destination):
     node = destination / 'Scripts' / 'node.exe'
     output = subprocess.check_output([str(node), '--version'], text=True)
@@ -102,6 +151,7 @@ def activate_venv(destination):
         sys.executable, str(nodeenv), '-p', str(destination),
         f'--node={version[1]}', '--config-file=', '--no-clean-src',
     ], check=True)
+    connect_bash_deactivation(node.parent / 'activate')
 
 
 def main():
@@ -135,13 +185,13 @@ def main():
 
         if not is_directory(scripts) or not (scripts / 'python.exe').is_file():
             raise ValueError(f'Missing Python venv Scripts: {scripts}')
+        validate_python_activation(scripts)
         for name in ('node.exe', 'npm.cmd'):
             if not resulting_file(scripts / name).is_file():
                 raise ValueError(
                     f'Missing {name} in {scripts} or {source / "Scripts"}')
 
-        for name in ('activate', 'activate.bat', 'deactivate.bat',
-                     'Activate.ps1', 'predeactivate.bat', 'predeactivate.ps1'):
+        for name in ('predeactivate.bat', 'predeactivate.ps1'):
             existing = resulting_file(scripts / name)
             if os.path.lexists(existing):
                 if is_link(existing) or not existing.is_file():

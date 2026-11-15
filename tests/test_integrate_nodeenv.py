@@ -5,8 +5,12 @@ from pathlib import Path
 import subprocess
 import sys
 from unittest.mock import Mock
+import venv
 
 import pytest
+
+import nodeenv
+from tests.nodeenv_test import _git_bash
 
 
 UTILITY = (Path(__file__).resolve().parents[1] / 'utils' /
@@ -16,6 +20,7 @@ migration = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(migration)
 
 WINDOWS = pytest.mark.skipif(os.name != 'nt', reason='Windows-only utility')
+ACTIVATORS = ('activate', 'activate.bat', 'deactivate.bat', 'Activate.ps1')
 
 
 def write(path, data):
@@ -34,7 +39,7 @@ def snapshot(root):
 def environments(tmp_path):
     source = tmp_path / 'env'
     destination = tmp_path / '.venv'
-    write(destination / 'Scripts' / 'python.exe', b'fake Python executable')
+    venv.EnvBuilder(with_pip=False).create(destination)
     write(source / 'Scripts' / 'node.exe', b'fake Node executable')
     write(source / 'Scripts' / 'npm.cmd', b'fake npm command')
     return source, destination
@@ -50,6 +55,14 @@ def activate(monkeypatch):
     activate_venv = Mock()
     monkeypatch.setattr(migration, 'activate_venv', activate_venv)
     return activate_venv
+
+
+def install_nodeenv_scripts(monkeypatch, destination, *options):
+    with monkeypatch.context() as args:
+        args.setattr(sys, 'argv', [
+            'nodeenv', '--config-file=', *options, str(destination),
+        ])
+        nodeenv.install_activate(str(destination), nodeenv.parse_args())
 
 
 @pytest.mark.parametrize('relationship', ['same', 'source-in', 'venv-in'])
@@ -134,15 +147,46 @@ def test_dry_run_reports_moves_and_skips_without_changing_files(
 
 
 @WINDOWS
+@pytest.mark.parametrize('name', ACTIVATORS)
+@pytest.mark.parametrize('state', ['missing', 'source-only', 'unsupported'])
+@pytest.mark.parametrize('dry_run', [False, True], ids=['run', 'dry-run'])
+def test_requires_original_python_activators(
+        environments, activate, monkeypatch, capsys, name, state, dry_run):
+    source, destination = environments
+    activator = destination / 'Scripts' / name
+    if state == 'unsupported':
+        activator.write_bytes(b'# custom script without Python activation\n')
+    else:
+        activator.unlink()
+        if state == 'source-only':
+            install_nodeenv_scripts(monkeypatch, source)
+    before = snapshot(source.parent)
+    options = ('--dry-run',) if dry_run else ()
+
+    with pytest.raises(SystemExit) as error:
+        invoke(monkeypatch, '--source', source, '--venv', destination,
+               *options)
+
+    assert error.value.code == 1
+    assert snapshot(source.parent) == before
+    activate.assert_not_called()
+    output = capsys.readouterr()
+    assert str(activator.resolve()) in output.err
+    assert 'Would move:' not in output.out
+    assert 'You can now delete' not in output.out
+
+
+@WINDOWS
 @pytest.mark.parametrize('with_collision', [False, True])
 def test_migration_and_source_cleanup_advice(
         environments, activate, monkeypatch, capsys, with_collision):
     source, destination = environments
     write(source / 'lib' / 'nested' / 'module.js', b'module')
     (source / 'empty').mkdir()
+    activator = destination / 'Scripts' / 'activate.bat'
+    original = activator.read_bytes()
     if with_collision:
         write(source / 'Scripts' / 'activate.bat', b'Node activation')
-        write(destination / 'Scripts' / 'activate.bat', b'Python activation')
 
     def check_node_is_in_place(venv):
         assert (venv / 'Scripts' / 'node.exe').is_file()
@@ -161,16 +205,14 @@ def test_migration_and_source_cleanup_advice(
     )
     assert (destination / 'empty').is_dir()
     assert not (source / 'Scripts' / 'node.exe').exists()
-    assert not (source / 'lib').exists()
+    assert not (source / 'lib' / 'nested').exists()
     assert not (source / 'empty').exists()
     output = capsys.readouterr().out
     if with_collision:
         assert (source / 'Scripts' / 'activate.bat').read_bytes() == (
             b'Node activation'
         )
-        assert (destination / 'Scripts' / 'activate.bat').read_bytes() == (
-            b'Python activation'
-        )
+        assert activator.read_bytes() == original
         assert 'activate.bat' in output
         assert 'skip' in output.lower()
         assert 'You can now delete' not in output
@@ -219,3 +261,40 @@ def test_failed_activation_does_not_advise_deleting_source(
     output = capsys.readouterr()
     assert 'simulated nodeenv failure' in output.err
     assert 'You can now delete' not in output.out
+
+
+@WINDOWS
+def test_git_bash_deactivate_restores_both_environments(
+        environments, monkeypatch):
+    bash = _git_bash()
+    if bash is None:
+        pytest.skip('Git Bash is unavailable')
+    source, destination = environments
+    node = source / 'Scripts' / 'node.exe'
+    node.rename(destination / 'Scripts' / 'node.exe')
+    install_nodeenv_scripts(monkeypatch, destination, '-p')
+    migration.connect_bash_deactivation(destination / 'Scripts' / 'activate')
+
+    probe = source.parent / 'probe.sh'
+    probe.write_bytes(b'''set -ex
+unset VIRTUAL_ENV NODE_VIRTUAL_ENV _OLD_VIRTUAL_PATH _OLD_NODE_VIRTUAL_PATH
+export PATH="/usr/bin:$PATH"
+export NODE_PATH=outer-node-path
+export NPM_CONFIG_PREFIX=outer-prefix
+export npm_config_prefix=outer-prefix-lower
+baseline=$PATH
+for step in 1 2; do
+    source .venv/Scripts/activate
+    [[ -n $VIRTUAL_ENV && -n $NODE_VIRTUAL_ENV ]]
+    [[ $PATH != "$baseline" && $NODE_PATH != outer-node-path ]]
+    deactivate
+    [[ ! ${VIRTUAL_ENV+x} && ! ${NODE_VIRTUAL_ENV+x} ]]
+    [[ $PATH == "$baseline" && $NODE_PATH == outer-node-path ]]
+    [[ $NPM_CONFIG_PREFIX == outer-prefix ]]
+    [[ $npm_config_prefix == outer-prefix-lower ]]
+done
+''')
+    result = subprocess.run(
+        [bash, '--noprofile', '--norc', probe.name], cwd=probe.parent,
+        capture_output=True, text=True, errors='replace')
+    assert result.returncode == 0, result.stderr

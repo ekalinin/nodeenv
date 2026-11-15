@@ -31,12 +31,15 @@ are relative to the working directory, so the utility can stay in `utils`.
 - Missing files and directories are moved without overwriting existing ones.
   If a move fails, the utility rolls back completed moves and reports any
   entries it could not restore.
+- The destination must have all four standard Python venv activation scripts.
+  The utility checks them before moving files, including during a dry run.
 - Existing destination entries are kept and their source copies are listed
   as skipped. Review those copies before removing `env`.
 - The utility runs this checkout's `nodeenv -p` with the installed Node
   version to set up activation and deactivation for CMD, PowerShell and
-  Git Bash. If activation fails, the moved files stay in `.venv` so you can
-  fix the error and retry.
+  Git Bash. Existing script line endings are preserved. In Git Bash, use
+  `deactivate` to leave both environments. If activation fails, the moved
+  files stay in `.venv` so you can fix the error and retry.
 - The utility suggests removing `env` only if no entries were skipped and
   activation succeeded.
 

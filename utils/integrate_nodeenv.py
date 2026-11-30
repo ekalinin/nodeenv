@@ -56,6 +56,31 @@ def is_directory(path):
     return path.is_dir() and not is_link(path)
 
 
+def normalize_link_path(path):
+    path = os.fspath(path)
+    # Junction targets use Windows extended-length path syntax.
+    if path.startswith('\\\\?\\'):
+        path = path[4:]
+        if path.startswith('UNC\\'):
+            path = '\\\\' + path[4:]
+    return Path(os.path.normpath(path))
+
+
+def validate_move_links(path, source):
+    source = normalize_link_path(source)
+    pending = [path]
+    while pending:
+        entry = pending.pop()
+        if is_link(entry):
+            target = normalize_link_path(os.readlink(entry))
+            if target.is_absolute() and target.is_relative_to(source):
+                raise ValueError(
+                    f'Absolute link targets the source environment: '
+                    f'{entry} -> {target}')
+        elif entry.is_dir():
+            pending.extend(entry.iterdir())
+
+
 def plan_moves(source, destination):
     if (source == destination or source.is_relative_to(destination)
             or destination.is_relative_to(source)):
@@ -85,6 +110,7 @@ def plan_moves(source, destination):
                             destination)):
                     raise ValueError(
                         f'Move would leave the source or destination: {entry}')
+                validate_move_links(entry, source)
                 moves.append((entry, other))
             elif is_directory(entry) and is_directory(other):
                 pending.append((entry, other))

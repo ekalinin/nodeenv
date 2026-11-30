@@ -33,6 +33,9 @@ are relative to the working directory, so the utility can stay in `utils`.
   entries it could not restore.
 - The destination must have all four standard Python venv activation scripts.
   The utility checks them before moving files, including during a dry run.
+- Absolute symlinks or junctions pointing inside the source environment are
+  rejected before any files move, including links in nested directories.
+  Recreate these links with relative targets before retrying the migration.
 - Existing destination entries are kept and their source copies are listed
   as skipped. Review those copies before removing `env`.
 - The utility runs this checkout's `nodeenv -p` with the installed Node

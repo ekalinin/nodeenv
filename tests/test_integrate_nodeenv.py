@@ -29,10 +29,34 @@ def write(path, data):
 
 
 def snapshot(root):
-    return {
-        path.relative_to(root): None if path.is_dir() else path.read_bytes()
-        for path in root.rglob('*')
-    }
+    entries = {}
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            relative = path.relative_to(root)
+            if migration.is_link(path):
+                entries[relative] = ('link', os.readlink(path))
+            elif path.is_dir():
+                entries[relative] = None
+                pending.append(path)
+            else:
+                entries[relative] = path.read_bytes()
+    return entries
+
+
+def directory_link(path, target, kind):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == 'symlink':
+        try:
+            path.symlink_to(target, target_is_directory=True)
+        except OSError:
+            pytest.skip('Creating a directory symlink is unavailable')
+    else:
+        result = subprocess.run(
+            ['cmd.exe', '/d', '/c', 'mklink', '/J', str(path), str(target)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
+        if result.returncode:
+            pytest.skip('Creating a directory junction is unavailable')
 
 
 @pytest.fixture
@@ -104,15 +128,95 @@ def test_junction_is_planned_as_an_entry_without_traversing_it(tmp_path):
     destination.mkdir()
     write(external / 'keep.txt', b'outside environment')
     junction = source / 'linked'
-    result = subprocess.run(
-        ['cmd.exe', '/d', '/c', 'mklink', '/J', str(junction), str(external)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
-    if result.returncode:
-        pytest.skip('Creating a directory junction is unavailable')
+    directory_link(junction, external, 'junction')
 
     assert migration.plan_moves(source, destination) == (
         [(junction, destination / 'linked')], [],
     )
+
+
+@WINDOWS
+@pytest.mark.parametrize('kind', ['symlink', 'junction'])
+@pytest.mark.parametrize('nested', [False, True], ids=['direct', 'nested'])
+@pytest.mark.parametrize('dry_run', [False, True], ids=['run', 'dry-run'])
+def test_absolute_internal_link_rejected_before_moves(
+        environments, activate, monkeypatch, capsys, kind, nested, dry_run):
+    source, destination = environments
+    target = source / 'target'
+    write(target / 'keep.txt', b'original target')
+    write(source / '000-first.txt', b'move candidate before link')
+    parent = source / 'payload' / 'deeper' if nested else source
+    link = parent / 'linked'
+    directory_link(link, target.resolve(), kind)
+    before = snapshot(source.parent)
+    options = ('--dry-run',) if dry_run else ()
+
+    with pytest.raises(SystemExit) as error:
+        invoke(monkeypatch, '--source', source, '--venv', destination,
+               *options)
+
+    assert error.value.code == 1
+    assert snapshot(source.parent) == before
+    assert (link / 'keep.txt').read_bytes() == b'original target'
+    activate.assert_not_called()
+    output = capsys.readouterr()
+    assert str(link) in output.err
+    assert 'Moved:' not in output.out
+    assert 'Would move:' not in output.out
+    assert 'You can now delete' not in output.out
+
+
+@pytest.mark.parametrize('nested', [False, True], ids=['direct', 'nested'])
+def test_absolute_internal_link_metadata_rejected(
+        tmp_path, monkeypatch, nested):
+    source = tmp_path / 'env'
+    destination = tmp_path / '.venv'
+    destination.mkdir()
+    target = source / 'target'
+    write(target / 'keep.txt', b'original target')
+    parent = source / 'payload' / 'deeper' if nested else source
+    link = parent / 'linked'
+    write(link, b'symlink metadata placeholder')
+    before = snapshot(tmp_path)
+    is_symlink = Path.is_symlink
+    readlink = os.readlink
+
+    def stored_is_symlink(path):
+        return path == link or is_symlink(path)
+
+    def stored_readlink(path, *args, **kwargs):
+        if Path(path) == link:
+            return str(target)
+        return readlink(path, *args, **kwargs)
+
+    # Substitute only OS metadata when Windows denies symlink creation.
+    with monkeypatch.context() as metadata:
+        metadata.setattr(Path, 'is_symlink', stored_is_symlink)
+        metadata.setattr(os, 'readlink', stored_readlink)
+        with pytest.raises(ValueError, match='Absolute link') as error:
+            migration.plan_moves(source, destination)
+        assert str(link) in str(error.value)
+
+    assert snapshot(tmp_path) == before
+
+
+@WINDOWS
+@pytest.mark.parametrize('kind, external', [
+    ('symlink', False), ('symlink', True), ('junction', True),
+], ids=['relative-internal', 'absolute-external', 'external-junction'])
+def test_supported_link_is_kept_in_planned_subtree(tmp_path, kind, external):
+    source = tmp_path / 'env'
+    destination = tmp_path / '.venv'
+    payload = source / 'payload'
+    destination.mkdir()
+    target = tmp_path / 'external' if external else payload / 'target'
+    write(target / 'keep.txt', b'original target')
+    directory_link(payload / 'linked', target if external else 'target', kind)
+
+    assert migration.plan_moves(source, destination) == (
+        [(payload, destination / 'payload')], [],
+    )
+    assert (target / 'keep.txt').read_bytes() == b'original target'
 
 
 def test_non_windows_cli_refuses_without_modifying_files(

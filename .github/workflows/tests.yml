@@ -23,17 +23,19 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
 
-      - name: Install tox
-        run: python -m pip install tox
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
 
       - name: Run tests with tox
         run: |
           tox -e py$(echo ${{ matrix.python-version }} | tr -d '.')
+
+      - name: Run flake8
+        run: |
+          flake8 --extend-ignore=E127 nodeenv.py tests utils
 
   activate-shells:
     runs-on: ubuntu-latest
@@ -45,10 +47,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
 
       - name: Install shells
         run: |
@@ -87,10 +85,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -118,10 +112,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -148,10 +138,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -171,10 +157,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
 
       - name: Install dependencies
         run: |

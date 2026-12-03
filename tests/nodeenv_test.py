@@ -3499,38 +3499,42 @@ class TestCertifi:
 class TestWritefile:
     """Tests for writefile()"""
 
-    def test_append_starts_on_its_own_line(self, tmpdir):
-        """A file not ending with a newline must not swallow the first
-        appended line: `:END` plus `@echo off` is a label, not a command
+    @pytest.mark.parametrize('newline', [b'\n', b'\r\n'])
+    def test_append_starts_on_its_own_line(self, tmpdir, newline):
+        """A file not ending in a newline must not swallow the appended line.
         """
         dest = tmpdir.join('deactivate.bat')
-        dest.write('@echo off\n:END')
+        original = b'@echo off\n:END'.replace(b'\n', newline)
+        content = b'@echo off\nset NODE_VIRTUAL_ENV=\n'
+        expected = original + newline + content.replace(b'\n', newline)
+        dest.write_binary(original)
 
-        nodeenv.writefile(str(dest), '@echo off\nset NODE_VIRTUAL_ENV=\n',
-                          append=True)
+        nodeenv.writefile(str(dest), content, append=True)
 
-        assert dest.read() == (
-            '@echo off\n:END\n@echo off\nset NODE_VIRTUAL_ENV=\n')
+        assert dest.read_binary() == expected
+        mtime = os.stat(str(dest)).st_mtime_ns
+        nodeenv.writefile(str(dest), content, append=True)
+        assert dest.read_binary() == expected
+        assert os.stat(str(dest)).st_mtime_ns == mtime
 
-    def test_append_goes_before_a_powershell_signature(self, tmpdir):
+    @pytest.mark.parametrize('newline', [b'\n', b'\r\n'])
+    def test_append_goes_before_a_powershell_signature(self, tmpdir, newline):
         """
         PowerShell refuses to parse code that follows the signature
         block, and the Activate.ps1 python ships on Windows is signed
         """
         dest = tmpdir.join('Activate.ps1')
-        dest.write('$env:VIRTUAL_ENV = "C:\\ws"\n'
-                   '# SIG # Begin signature block\n'
-                   '# MIIF...\n'
-                   '# SIG # End signature block\n')
+        head = b'$env:VIRTUAL_ENV = "C:\\ws"\n'
+        content = b'$env:NODE_VIRTUAL_ENV = "C:\\ws"'
+        signature = (b'# SIG # Begin signature block\n'
+                     b'# MIIF...\n'
+                     b'# SIG # End signature block\n')
+        dest.write_binary((head + signature).replace(b'\n', newline))
 
-        nodeenv.writefile(
-            str(dest), '$env:NODE_VIRTUAL_ENV = "C:\\ws"\n', append=True)
+        nodeenv.writefile(str(dest), content, append=True)
 
-        assert dest.read() == ('$env:VIRTUAL_ENV = "C:\\ws"\n'
-                               '$env:NODE_VIRTUAL_ENV = "C:\\ws"\n'
-                               '# SIG # Begin signature block\n'
-                               '# MIIF...\n'
-                               '# SIG # End signature block\n')
+        expected = (head + content + b'\n' + signature).replace(b'\n', newline)
+        assert dest.read_binary() == expected
 
 
 def _build_node_from_src(tmpdir, node_version, python2_path):

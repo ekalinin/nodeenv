@@ -3,6 +3,9 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- Add an optional Windows utility, ``utils/integrate_nodeenv.py``, to move
+  an existing standalone Node environment into a Python venv without
+  overwriting destination files or downloading Node again.
 - `env_dir` in the `[nodeenv]` section of the config file sets DEST_DIR for
   runs that pass neither DEST_DIR nor `-p`. DEST_DIR on the command line and
   `-p` take precedence over it

@@ -105,12 +105,11 @@ def _dump_line(dumper, call=''):
 
 def _parse(out, shell):
     out = out.replace('\r\n', '\n')
-    _, sentinel, dump = out.partition(DUMP_SENTINEL + '\n')
-    assert sentinel, 'no dump in the output of %s: %r' % (shell, out)
-    # anything the shell itself reported comes before the dump, but an
-    # error message can still follow it
-    return dict(line.split('=', 1) for line in dump.splitlines()
-                if line.split('=', 1)[0] in PROBED)
+    dumps = out.split(DUMP_SENTINEL + '\n')[1:]
+    assert dumps, 'no dump in the output of %s: %r' % (shell, out)
+    return [dict(line.split('=', 1) for line in dump.splitlines()
+                 if line.split('=', 1)[0] in PROBED)
+            for dump in dumps]
 
 
 def _run(args, script, lines, shell, extra_env=None):
@@ -126,17 +125,21 @@ def _run(args, script, lines, shell, extra_env=None):
 def run_cmd(env, steps=(), extra_env=None):
     """Run the steps in cmd.exe and return the probed environment."""
     lines = ['@echo off'] + list(steps) + [_dump_line(env.dumper)]
-    return _run(['cmd', '/c'], env.tmpdir.join('probe.bat'), lines, 'cmd',
-                extra_env)
+    dump, = _run(['cmd', '/c'], env.tmpdir.join('probe.bat'), lines, 'cmd',
+                 extra_env)
+    return dump
 
 
-def run_ps1(env, steps=(), extra_env=None):
-    """Run the steps in PowerShell and return the probed environment."""
+def run_ps1(env, *phases, extra_env=None):
+    """Run each phase in one PowerShell process and probe after each phase."""
     # without this a script that cannot be parsed, which is what a
     # signed Activate.ps1 with code appended after the signature block
     # is, would be reported on stderr and otherwise ignored
-    lines = ["$ErrorActionPreference = 'Stop'"] + list(steps) + [
-        _dump_line(env.dumper, call='&')]
+    lines = ["$ErrorActionPreference = 'Stop'"]
+    dump_line = _dump_line(env.dumper, call='&')
+    for steps in phases:
+        lines.extend(steps)
+        lines.append(dump_line)
     return _run(
         ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'],
         env.tmpdir.join('probe.ps1'), lines, 'powershell', extra_env)
@@ -175,25 +178,19 @@ def test_deactivate_bat_restores_the_environment(env):
     assert dump['PATH'] == baseline['PATH']
 
 
-def test_activate_ps1_keeps_virtual_env(env):
-    dump = run_ps1(env, [_dot_source_ps1(env)])
-
-    assert _same(dump['VIRTUAL_ENV'], env.path)
-    assert _same(dump['NODE_VIRTUAL_ENV'], env.path)
-    assert _same(dump['PATH'].split(os.pathsep)[0],
-                 os.path.join(env.path, 'Scripts'))
-
-
-def test_deactivate_ps1_restores_the_environment(env):
+def test_activate_and_deactivate_ps1(env):
     # the appended script defines `deactivate` too: it has to call the
     # virtualenv's own one, or VIRTUAL_ENV can never be unset again
-    baseline = run_ps1(env)
+    baseline, active, deactivated = run_ps1(
+        env, (), [_dot_source_ps1(env)], ['deactivate'])
 
-    dump = run_ps1(env, [_dot_source_ps1(env), 'deactivate'])
-
-    assert dump['VIRTUAL_ENV'] == UNSET
-    assert dump['NODE_VIRTUAL_ENV'] == UNSET
-    assert dump['PATH'] == baseline['PATH']
+    assert _same(active['VIRTUAL_ENV'], env.path)
+    assert _same(active['NODE_VIRTUAL_ENV'], env.path)
+    assert _same(active['PATH'].split(os.pathsep)[0],
+                 os.path.join(env.path, 'Scripts'))
+    assert deactivated['VIRTUAL_ENV'] == UNSET
+    assert deactivated['NODE_VIRTUAL_ENV'] == UNSET
+    assert deactivated['PATH'] == baseline['PATH']
 
 
 # npx exports npm_config_prefix, and npm.cmd runs the npm it finds under
@@ -226,21 +223,17 @@ def test_deactivate_bat_unsets_npm_config_prefix(env):
     assert dump['npm_config_prefix'] == UNSET
 
 
-def test_activate_ps1_points_npm_at_scripts(env):
-    dump = run_ps1(env, [_dot_source_ps1(env)], LEAKED)
+def test_activate_and_deactivate_ps1_with_npm_config_prefix(env):
+    active, deactivated = run_ps1(
+        env, [_dot_source_ps1(env)], ['deactivate'], extra_env=LEAKED)
 
-    assert _same(dump['npm_config_prefix'],
-                 os.path.join(env.path, 'Scripts')), dump['npm_config_prefix']
-
-
-def test_deactivate_ps1_restores_npm_config_prefix(env):
-    dump = run_ps1(env, [_dot_source_ps1(env), 'deactivate'], LEAKED)
-
-    assert dump['npm_config_prefix'] == LEAKED['npm_config_prefix']
+    npm_prefix = active['npm_config_prefix']
+    assert _same(npm_prefix, os.path.join(env.path, 'Scripts')), npm_prefix
+    assert deactivated['npm_config_prefix'] == LEAKED['npm_config_prefix']
 
 
 def test_deactivate_ps1_unsets_npm_config_prefix(env):
-    dump = run_ps1(env, [_dot_source_ps1(env), _dot_source_ps1(env),
-                         'deactivate'])
+    activate = _dot_source_ps1(env)
+    dump, = run_ps1(env, [activate, activate, 'deactivate'])
 
     assert dump['npm_config_prefix'] == UNSET

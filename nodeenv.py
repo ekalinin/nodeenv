@@ -391,6 +391,18 @@ def get_installed_node_version(env_dir):
         return None
 
 
+class _StreamHandler(logging.StreamHandler):
+    """
+    Stream handler that keeps a continued record on the same line
+    """
+
+    def emit(self, record):
+        msg = self.format(record)
+        fs = "%s" if getattr(record, "continued", False) else "%s\n"
+        self.stream.write(fs % msg)
+        self.flush()
+
+
 def create_logger():
     """
     Create logger for diagnostic
@@ -399,16 +411,8 @@ def create_logger():
     loggr = logging.getLogger("nodeenv")
     loggr.setLevel(logging.INFO)
 
-    # monkey patch
-    def emit(self, record):
-        msg = self.format(record)
-        fs = "%s" if getattr(record, "continued", False) else "%s\n"
-        self.stream.write(fs % msg)
-        self.flush()
-    logging.StreamHandler.emit = emit
-
     # create console handler and set level to debug
-    ch = logging.StreamHandler()
+    ch = _StreamHandler()
     ch.setLevel(logging.DEBUG)
 
     # create formatter

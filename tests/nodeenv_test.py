@@ -5,6 +5,7 @@ import contextlib
 import http.server
 import io
 import json
+import logging
 import os.path
 import pathlib
 import shutil
@@ -450,6 +451,23 @@ def test_print_node_versions(cap_logging_info):
     # 8 items per line = 7 tabs
     # The last line contains the remaining 5 items
     assert tabs_per_line == [7] * 60 + [4]
+
+
+def test_logger_leaves_other_stream_handlers_alone():
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.terminator = ' <end>'
+    handler.handle(logging.makeLogRecord({'msg': 'hello'}))
+    assert stream.getvalue() == 'hello <end>'
+
+
+def test_logger_continued_record_has_no_newline():
+    stream = io.StringIO()
+    handler, = nodeenv.logger.handlers
+    with mock.patch.object(handler, 'stream', stream):
+        nodeenv.logger.info(' * Install ... ', extra=dict(continued=True))
+        nodeenv.logger.info('done.')
+    assert stream.getvalue() == ' * Install ... done.\n'
 
 
 def test_predeactivate_hook(tmpdir):

@@ -397,10 +397,8 @@ class _StreamHandler(logging.StreamHandler):
     """
 
     def emit(self, record):
-        msg = self.format(record)
-        fs = "%s" if getattr(record, "continued", False) else "%s\n"
-        self.stream.write(fs % msg)
-        self.flush()
+        self.terminator = "" if getattr(record, "continued", False) else "\n"
+        super().emit(record)
 
 
 def create_logger():

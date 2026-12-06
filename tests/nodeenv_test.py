@@ -470,6 +470,27 @@ def test_logger_continued_record_has_no_newline():
     assert stream.getvalue() == ' * Install ... done.\n'
 
 
+@pytest.mark.parametrize('continued', (False, True))
+def test_logger_unavailable_stream_calls_handle_error(continued):
+    handler = nodeenv._StreamHandler(io.StringIO())
+    handler.stream = None
+    record = logging.makeLogRecord({'msg': 'hello', 'continued': continued})
+    with mock.patch.object(handler, 'handleError') as handle_error:
+        handler.handle(record)
+    handle_error.assert_called_once_with(record)
+
+
+@pytest.mark.parametrize('continued', (False, True))
+def test_logger_failed_write_calls_handle_error(continued):
+    stream = mock.Mock()
+    stream.write.side_effect = OSError('write failed')
+    handler = nodeenv._StreamHandler(stream)
+    record = logging.makeLogRecord({'msg': 'hello', 'continued': continued})
+    with mock.patch.object(handler, 'handleError') as handle_error:
+        handler.handle(record)
+    handle_error.assert_called_once_with(record)
+
+
 def test_predeactivate_hook(tmpdir):
     # Throw error if the environment directory is not a string
     with pytest.raises((TypeError, AttributeError)):

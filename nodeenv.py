@@ -301,10 +301,16 @@ def _comparator_constraints(match):
 def _parse_comparator(token):
     """
     Parse one comparator, return None if it is not valid
+
+    `>` and `<` with a wildcard major match no version, as in npm,
+    so they become `<0.0.0`.
     """
     match = _COMPARATOR_RE.match(token)
     if match is None:
         return None
+    op = match.group('op')
+    if op in ('>', '<') and _is_wildcard(match.group('major')):
+        return [('<', (0, 0, 0))]
     return _comparator_constraints(match)
 
 

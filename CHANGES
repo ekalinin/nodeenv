@@ -3,6 +3,10 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- Treat strict wildcard major ranges such as `>*` and `<x` as
+  unsatisfiable, as npm does. In `>* || 16.x`, the 16.x alternative can
+  still match
+  `#479 <https://github.com/ekalinin/nodeenv/issues/479>`_
 - In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
   contains a space, instead of failing with ``ambiguous redirect``
   `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_

@@ -440,6 +440,18 @@ def test_freeze_writes_file(shell, env, tmpdir):
 
 
 @every_shell
+@pytest.mark.parametrize('flags, expected', (
+    ((), FROZEN_GLOBAL),
+    (('-l',), FROZEN_LOCAL),
+), ids=('global', 'local'))
+def test_freeze_writes_file_with_space(shell, env, tmpdir, flags, expected):
+    target = tmpdir.mkdir('my reqs').join('node requirements.txt')
+    _freeze(shell, env, ' '.join(flags + (nodeenv._quote(str(target)),)))
+
+    assert target.read().splitlines() == expected
+
+
+@every_shell
 def test_prompt_override(shell, env):
     active = run(shell, env)
     restored = run(shell, env, ['deactivate_node'])

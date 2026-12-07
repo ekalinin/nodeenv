@@ -2115,7 +2115,7 @@ freeze () {
     if [ -z "$@" ]; then
         echo "$NPM_LIST"
     else
-        echo "$NPM_LIST" > $@
+        echo "$NPM_LIST" > "$@"
     fi
 }
 

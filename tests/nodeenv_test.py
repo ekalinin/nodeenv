@@ -1523,6 +1523,37 @@ def test_main_keeps_system_without_network():
     assert mck.call_count == 0
 
 
+@pytest.mark.parametrize('version', (
+    'system', '22.11.0', '23.0.0-nightly20240101abcdef',
+    '27.0.0-alpha.0.0.0', '21.7.3+0-b20240228T18452699',
+))
+def test_check_node_version_accepts(version):
+    nodeenv.check_node_version(version)
+
+
+def test_main_rejects_invalid_version_before_creating_env(tmpdir):
+    proc = subprocess.run(
+        [sys.executable, nodeenv.__file__, '-C', '', '--node=lst', 'env'],
+        cwd=str(tmpdir), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out = proc.stdout.decode('utf-8')
+    assert proc.returncode == 1, out
+    assert 'Traceback' not in out
+    assert "'lst'" in out
+    assert not tmpdir.join('env').check()
+
+
+@pytest.mark.parametrize('action, target', (
+    (['--list'], 'print_node_versions'),
+    (['--update', 'env'], 'install_packages'),
+))
+def test_main_list_and_update_keep_invalid_version(action, target):
+    argv = ['nodeenv', '--node', 'lst'] + action
+    with mock.patch.object(sys, 'argv', argv), \
+            mock.patch.object(nodeenv, target) as mck:
+        nodeenv.main()
+    assert mck.call_count == 1
+
+
 @pytest.mark.skipif(nodeenv.is_WIN, reason='-n system is posix only')
 def test_find_system_node_prefers_nodejs():
     def fake_which(cmd, path=None):

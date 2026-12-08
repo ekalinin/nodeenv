@@ -196,6 +196,21 @@ def parse_version(version_str):
     return tuple(map(int, v))
 
 
+def check_node_version(version_str):
+    """
+    Exit with an error if the node.js version to install can't be parsed
+    """
+    if version_str == 'system':
+        return
+    try:
+        parse_version(version_str)
+    except ValueError:
+        logger.error("Error: invalid node.js version '%s'", version_str)
+        logger.error('Error: check "nodeenv --list" for the available '
+                     'versions')
+        sys.exit(1)
+
+
 _EXACT_VERSION_RE = re.compile(r'^v?\d+\.\d+\.\d+(\+\S*)?$')
 
 _COMPARATOR_RE = re.compile(
@@ -1553,6 +1568,7 @@ def create_environment(env_dir, args):
         logger.info(' * Environment already exists: %s', env_dir)
         if not args.force:
             sys.exit(2)
+    check_node_version(args.node)
     src_dir = abspath(join(env_dir, 'src'))
     mkdir(src_dir)
 

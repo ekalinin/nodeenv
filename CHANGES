@@ -3,6 +3,9 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- An invalid `--node` version, such as `lst`, is reported by name before
+  the environment directory is created, instead of with a traceback
+  `#478 <https://github.com/ekalinin/nodeenv/issues/478>`_
 - In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
   contains a space, instead of failing with ``ambiguous redirect``
   `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_

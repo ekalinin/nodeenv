@@ -3,6 +3,9 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
+  contains a space, instead of failing with ``ambiguous redirect``
+  `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_
 - Importing nodeenv no longer changes how every ``logging.StreamHandler``
   in the process writes records: only nodeenv's own handler keeps a
   continued message on the same line

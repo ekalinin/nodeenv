@@ -1319,6 +1319,9 @@ def test_pad_version():
         ('<=4.3.1', [[('<=', (4, 3, 1))]]),
         ('=22.11.0', [[('>=', (22, 11, 0)), ('<=', (22, 11, 0))]]),
         ('>=20 <22', [[('>=', (20, 0, 0)), ('<', (22, 0, 0))]]),
+        ('>= 20 < 22', [[('>=', (20, 0, 0)), ('<', (22, 0, 0))]]),
+        ('>= v10 < v12', [[('>=', (10, 0, 0)), ('<', (12, 0, 0))]]),
+        ('^ 4.3.1', [[('>=', (4, 3, 1)), ('<', (5, 0, 0))]]),
         ('4 - 6', [[('>=', (4, 0, 0)), ('<', (7, 0, 0))]]),
         ('4.3.1 - 6.2.0', [[('>=', (4, 3, 1)), ('<=', (6, 2, 0))]]),
         (
@@ -1326,6 +1329,20 @@ def test_pad_version():
             [
                 [('>=', (8, 0, 0)), ('<', (9, 0, 0))],
                 [('>=', (10, 0, 0)), ('<', (11, 0, 0))],
+            ],
+        ),
+        (
+            '8 || >= 10',
+            [
+                [('>=', (8, 0, 0)), ('<', (9, 0, 0))],
+                [('>=', (10, 0, 0))],
+            ],
+        ),
+        (
+            '8||>= 10',
+            [
+                [('>=', (8, 0, 0)), ('<', (9, 0, 0))],
+                [('>=', (10, 0, 0))],
             ],
         ),
     ),
@@ -1339,6 +1356,7 @@ def test_parse_node_range(spec, expected):
     (
         '', 'abc', 'system', 'latest', 'lts', '1.2.3.4', '>=', 'v', '4-6',
         '4 - 6 - 8', '>=20 <abc', '23.0.0-nightly20240101abcdef',
+        '> = 20', '>= = 20',
     ),
 )
 def test_parse_node_range_invalid(spec):
@@ -1497,8 +1515,12 @@ def _run_main_resolving(argv):
 
 
 @pytest.mark.usefixtures('mock_index_json', 'mock_host_platform')
-def test_main_resolves_range():
-    assert _run_main_resolving(['--node', '4.x', 'env']) == '4.9.1'
+@pytest.mark.parametrize(
+    ('spec', 'expected'),
+    (('4.x', '4.9.1'), ('>= 10 < 12', '11.15.0')),
+)
+def test_main_resolves_range(spec, expected):
+    assert _run_main_resolving(['--node', spec, 'env']) == expected
 
 
 @pytest.mark.usefixtures('mock_host_platform')

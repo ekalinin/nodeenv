@@ -205,6 +205,8 @@ _COMPARATOR_RE = re.compile(
     r'(?:\.(?P<patch>\d+|[xX*]))?$'
 )
 
+_OPERATOR_SPACE_RE = re.compile(r'(?<!\S)(\^|~|>=|<=|>|<|=)\s+(?=v?\d)')
+
 _OPERATORS = {
     '>=': operator.ge,
     '>': operator.gt,
@@ -326,7 +328,7 @@ def parse_node_range(spec):
 
     ranges = []
     for alternative in spec.split('||'):
-        tokens = alternative.split()
+        tokens = _OPERATOR_SPACE_RE.sub(r'\1', alternative).split()
         if not tokens:
             return None
 

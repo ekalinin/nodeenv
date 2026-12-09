@@ -1686,32 +1686,61 @@ def resolve_node_version(spec):
     return '.'.join(str(part) for part in max(matched))
 
 
+def _is_conda_env(prefix):
+    """
+    Whether prefix holds conda's conda-meta/history environment marker
+    """
+    return os.path.isfile(os.path.join(prefix, 'conda-meta', 'history'))
+
+
+def _active_conda_env(prefix):
+    """Return the active named conda environment for a system Python."""
+    if (not prefix or not _is_conda_env(prefix) or
+            os.path.isdir(os.path.join(prefix, 'condabin'))):
+        logger.error('No python virtualenv is available')
+        sys.exit(2)
+    return prefix
+
+
+def _current_virtualenv(in_venv):
+    """
+    Return the python virtualenv -p uses when no directory is given
+    """
+    conda_prefix = os.environ.get('CONDA_PREFIX')
+    in_virtualenv = in_venv or conda_prefix is not None
+    # nodeenv itself can be installed into its own virtualenv
+    # (pipx, pipsi, uv tool), so the activated one wins over sys.prefix
+    if os.environ.get('VIRTUAL_ENV'):
+        res = os.environ['VIRTUAL_ENV']
+        if in_virtualenv and res != sys.prefix:
+            logger.warning(
+                ' * Using activated virtualenv %s, not %s where nodeenv '
+                'is installed, pass a directory to -p to override',
+                res, sys.prefix)
+    elif (conda_prefix is not None and not in_venv and
+          not _is_conda_env(sys.prefix)):
+        res = _active_conda_env(conda_prefix)
+    elif in_virtualenv:
+        res = sys.prefix
+    else:
+        logger.error('No python virtualenv is available')
+        sys.exit(2)
+    return res
+
+
 def get_env_dir(args):
     if args.python_virtualenv:
         # whether nodeenv itself is running inside a python virtualenv
-        in_virtualenv = (
+        in_venv = (
             hasattr(sys, 'real_prefix') or
-            (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix) or
-            'CONDA_PREFIX' in os.environ)
+            (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix))
         if args.python_virtualenv is not True:
             res = args.python_virtualenv
             if not os.path.isdir(res):
                 logger.error("Python virtualenv '%s' doesn't exist", res)
                 sys.exit(2)
-        # nodeenv itself can be installed into its own virtualenv
-        # (pipx, pipsi, uv tool), so the activated one wins over sys.prefix
-        elif os.environ.get('VIRTUAL_ENV'):
-            res = os.environ['VIRTUAL_ENV']
-            if in_virtualenv and res != sys.prefix:
-                logger.warning(
-                    ' * Using activated virtualenv %s, not %s where nodeenv '
-                    'is installed, pass a directory to -p to override',
-                    res, sys.prefix)
-        elif in_virtualenv:
-            res = sys.prefix
         else:
-            logger.error('No python virtualenv is available')
-            sys.exit(2)
+            res = _current_virtualenv(in_venv)
     else:
         res = args.env_dir
     return res

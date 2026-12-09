@@ -2975,11 +2975,12 @@ class TestGetEnvDir:
                 result = nodeenv.get_env_dir(args)
                 assert result == test_prefix
 
-    def test_with_python_virtualenv_conda_prefix(self):
+    def test_with_python_virtualenv_conda_prefix(self, tmpdir):
         """Test get_env_dir when using conda environment"""
         args = mock.Mock()
         args.python_virtualenv = True
-        test_prefix = '/path/to/conda/env'
+        test_prefix = str(tmpdir)
+        tmpdir.join('conda-meta', 'history').write('', ensure=True)
 
         # Remove real_prefix if it exists
         if hasattr(sys, 'real_prefix'):
@@ -3112,6 +3113,110 @@ class TestGetEnvDir:
             result = nodeenv.get_env_dir(args)
             assert result == virtual_env
             mck.assert_not_called()
+
+    def test_with_python_virtualenv_system_python_uses_conda_prefix(
+            self, tmpdir):
+        """Test get_env_dir takes CONDA_PREFIX quietly for system python"""
+        args = mock.Mock()
+        args.python_virtualenv = True
+        conda_prefix = str(tmpdir)
+        tmpdir.join('conda-meta', 'history').write('', ensure=True)
+
+        env_dict = {'CONDA_PREFIX': conda_prefix}
+        with mock.patch.object(sys, 'prefix', '/usr'), \
+             mock.patch.object(sys, 'base_prefix', '/usr'), \
+             mock.patch.dict(os.environ, env_dict, clear=True), \
+             mock.patch.object(nodeenv.logger, 'warning') as mck:
+            result = nodeenv.get_env_dir(args)
+            assert result == conda_prefix
+            mck.assert_not_called()
+
+    def test_with_python_virtualenv_system_python_rejects_conda_base(
+            self, tmpdir):
+        """Test get_env_dir rejects base CONDA_PREFIX for system python"""
+        args = mock.Mock()
+        args.python_virtualenv = True
+        conda_prefix = str(tmpdir)
+        tmpdir.join('conda-meta', 'history').write('', ensure=True)
+        tmpdir.mkdir('condabin')
+
+        env_dict = {'CONDA_PREFIX': conda_prefix}
+        with mock.patch.object(sys, 'prefix', '/usr'), \
+             mock.patch.object(sys, 'base_prefix', '/usr'), \
+             mock.patch.dict(os.environ, env_dict, clear=True), \
+             mock.patch.object(nodeenv.logger, 'error') as mck, \
+             pytest.raises(SystemExit) as exc:
+            nodeenv.get_env_dir(args)
+        assert exc.value.code == 2
+        mck.assert_called_once_with('No python virtualenv is available')
+
+    @pytest.mark.parametrize('exists', (False, True))
+    def test_with_python_virtualenv_system_python_rejects_stale_conda_prefix(
+            self, tmpdir, exists):
+        """Test get_env_dir rejects stale CONDA_PREFIX for system python"""
+        args = mock.Mock()
+        args.python_virtualenv = True
+        conda_prefix = str(tmpdir if exists else tmpdir.join('missing'))
+
+        env_dict = {'CONDA_PREFIX': conda_prefix}
+        with mock.patch.object(sys, 'prefix', '/usr'), \
+             mock.patch.object(sys, 'base_prefix', '/usr'), \
+             mock.patch.dict(os.environ, env_dict, clear=True), \
+             mock.patch.object(nodeenv.logger, 'error') as mck, \
+             pytest.raises(SystemExit) as exc:
+            nodeenv.get_env_dir(args)
+        assert exc.value.code == 2
+        mck.assert_called_once_with('No python virtualenv is available')
+
+    def test_with_python_virtualenv_venv_keeps_own_prefix(self):
+        """Test get_env_dir keeps a venv python with another conda env on"""
+        args = mock.Mock()
+        args.python_virtualenv = True
+        test_prefix = '/path/to/project/.venv'
+
+        env_dict = {'CONDA_PREFIX': '/opt/conda'}
+        with mock.patch.object(sys, 'prefix', test_prefix), \
+             mock.patch.object(sys, 'base_prefix', '/usr'), \
+             mock.patch.dict(os.environ, env_dict, clear=True), \
+             mock.patch.object(nodeenv.logger, 'warning') as mck:
+            result = nodeenv.get_env_dir(args)
+            assert result == test_prefix
+            mck.assert_not_called()
+
+    def test_with_python_virtualenv_conda_python_keeps_own_prefix(
+            self, tmpdir):
+        """Test get_env_dir keeps a conda python with another conda env on"""
+        args = mock.Mock()
+        args.python_virtualenv = True
+        test_prefix = str(tmpdir)
+        tmpdir.join('conda-meta', 'history').write('', ensure=True)
+
+        env_dict = {'CONDA_PREFIX': '/opt/conda/envs/web'}
+        with mock.patch.object(sys, 'prefix', test_prefix), \
+             mock.patch.object(sys, 'base_prefix', test_prefix), \
+             mock.patch.dict(os.environ, env_dict, clear=True), \
+             mock.patch.object(nodeenv.logger, 'warning') as mck:
+            result = nodeenv.get_env_dir(args)
+            assert result == test_prefix
+            mck.assert_not_called()
+
+    def test_with_python_virtualenv_prefers_virtual_env_over_conda(self):
+        """Test get_env_dir prefers VIRTUAL_ENV stacked on CONDA_PREFIX"""
+        args = mock.Mock()
+        args.python_virtualenv = True
+        test_prefix = '/path/to/nodeenv/venv'
+        virtual_env = '/path/to/activated/venv'
+
+        env_dict = {'VIRTUAL_ENV': virtual_env,
+                    'CONDA_PREFIX': '/path/to/active/conda/env'}
+        with mock.patch.object(sys, 'prefix', test_prefix), \
+             mock.patch.object(sys, 'base_prefix', '/usr'), \
+             mock.patch.dict(os.environ, env_dict, clear=True), \
+             mock.patch.object(nodeenv.logger, 'warning') as mck:
+            result = nodeenv.get_env_dir(args)
+            assert result == virtual_env
+            assert mck.call_count == 1
+            assert mck.call_args[0][1:] == (virtual_env, test_prefix)
 
     def test_without_python_virtualenv(self):
         """Test get_env_dir when not using python virtualenv"""

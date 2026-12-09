@@ -392,11 +392,15 @@ Basic options
 
 ``-p [VENV_DIR], --python-virtualenv [VENV_DIR]``
     Use the given python virtualenv, or the current one if no directory
-    is given. Passing a directory is required when nodeenv lives in its
-    own virtualenv (``pipx``, ``pipsi``, ``uv tool``) and the activated
-    virtualenv doesn't export ``VIRTUAL_ENV``. Running it again with the
-    same node version does not reinstall node; pass ``--force`` to
-    reinstall.
+    is given: the activated virtualenv from ``VIRTUAL_ENV``, else the
+    virtualenv nodeenv runs from. With a conda env active, nodeenv run
+    from a conda env uses the conda env it runs from, and nodeenv run from
+    a system Python uses an existing named conda env from
+    ``CONDA_PREFIX``. It rejects ``base`` and invalid prefixes. Passing a
+    directory is required when nodeenv lives in its own virtualenv
+    (``pipx``, ``pipsi``, ``uv tool``) and the activated virtualenv
+    doesn't export ``VIRTUAL_ENV``. Running it again with the same node
+    version does not reinstall node; pass ``--force`` to reinstall.
 
 ``-r FILENAME, --requirements=FILENAME``
     Install all the packages listed in the given requirements file globally.

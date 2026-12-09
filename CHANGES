@@ -3,6 +3,15 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- With ``-p`` and no directory, nodeenv run from a system Python, outside
+  any virtualenv or conda env, installs node into an existing named
+  (non-base) conda env from ``CONDA_PREFIX``, rejecting ``base`` and
+  absent or non-conda prefixes. ``VIRTUAL_ENV`` keeps precedence.
+  `#483 <https://github.com/ekalinin/nodeenv/issues/483>`_
+- A version range with a space between an operator and a numeric
+  version, such as ``--node=">= 20 < 22"``, resolves like ``">=20 <22"``
+  instead of failing with a ``ValueError``. A follow-up to the npm-style
+  ranges of `#152 <https://github.com/ekalinin/nodeenv/issues/152>`_
 - ``--cache-dir DIR`` and ``cache_dir`` in the config file keep the
   downloaded node.js archives in DIR, so that other environments that
   install the same version from the same mirror do not download it again

@@ -3,6 +3,10 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- ``--cache-dir DIR`` and ``cache_dir`` in the config file keep the
+  downloaded node.js archives in DIR, so that other environments that
+  install the same version from the same mirror do not download it again
+  `#406 <https://github.com/ekalinin/nodeenv/issues/406>`_
 - In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
   contains a space, instead of failing with ``ambiguous redirect``
   `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_

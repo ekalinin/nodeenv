@@ -432,6 +432,14 @@ Installation options
     ``user:password@`` part of the URL goes to the mirror with HTTP Basic
     authentication, and to no other host.
 
+``--cache-dir=DIR``
+    Keep the downloaded node.js archives in ``DIR`` and reuse them when
+    another environment installs the same version from the same mirror.
+    ``~`` is expanded. nodeenv never removes these archives. Not set by
+    default, so every environment downloads its own archive. Set
+    ``cache_dir = ~/.cache/nodeenv`` in ``~/.nodeenvrc`` to turn it on for
+    every run.
+
 ``-c, --clean-src``
     Remove "src" directory after installation. This is the default.
 

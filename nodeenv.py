@@ -13,6 +13,7 @@
 import base64
 import concurrent.futures
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -25,6 +26,7 @@ import operator
 import argparse
 import subprocess
 import tarfile
+import tempfile
 import time
 from shlex import quote as _quote
 import platform
@@ -84,6 +86,7 @@ class Config(object):
     ignore_ssl_certs = False
     with_certifi = False
     mirror = None
+    cache_dir = None
     prefer_system = False
     isolate_npm = False
     clean_src = True
@@ -438,7 +441,7 @@ class PrintCompletionAction(argparse.Action):
     # options completed with file and with directory names
     file_dests = ('requirements', 'local_requirements', 'config_file',
                   'make_path')
-    dir_dests = ('python_virtualenv', 'env_dir')
+    dir_dests = ('python_virtualenv', 'env_dir', 'cache_dir')
 
     def __call__(self, parser, namespace, values, option_string=None):
         try:
@@ -508,6 +511,12 @@ def make_parser():
         '--mirror',
         action="store", dest='mirror', default=Config.mirror,
         help='Set mirror server of nodejs.org to download from.')
+
+    parser.add_argument(
+        '--cache-dir', metavar='DIR',
+        action="store", dest='cache_dir', default=Config.cache_dir,
+        help='Keep the downloaded node.js archives in DIR and reuse them '
+        'for other environments. Not set by default.')
 
     if not is_WIN:
         parser.add_argument(
@@ -966,15 +975,59 @@ def _extract_zip(archive, path, names):
             raise
 
 
-def download_node_src(node_url, src_dir, args):
+def _node_cache_path(cache_dir, node_url):
     """
-    Download source code
+    Path of the archive of node_url in cache_dir: a digest of the URL keeps
+    the archives of two mirrors apart, the archive name keeps it readable
     """
-    logger.info('.', extra=dict(continued=True))
-    dl_contents = _download_node_file(node_url)
-    logger.info('.', extra=dict(continued=True))
+    name = urlsplit(node_url).path.rpartition('/')[2]
+    digest = hashlib.sha256(node_url.encode('utf-8')).hexdigest()[:16]
+    return os.path.join(os.path.expanduser(cache_dir), '%s-%s' % (
+        digest, re.sub(r'[^\w.-]', '_', name)))
 
-    if is_WIN or is_CYGWIN:
+
+def _read_node_cache(cache_path):
+    """
+    Return the cached archive as a file object, or None if there is none
+    """
+    try:
+        with open(cache_path, 'rb') as f:
+            return io.BytesIO(f.read())
+    except FileNotFoundError:
+        return None
+
+
+def _write_node_cache(cache_path, data):
+    """
+    Publish the archive by renaming a closed temporary file in the same
+    directory, so that nobody reads a partly written one.  On Windows the
+    rename fails when another nodeenv has just published the archive,
+    which is not an error
+    """
+    cache_dir = os.path.dirname(cache_path)
+    os.makedirs(cache_dir, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(
+        dir=cache_dir, prefix=os.path.basename(cache_path) + '.',
+        suffix='.tmp', delete=False)
+    try:
+        with tmp:
+            tmp.write(data)
+        try:
+            os.rename(tmp.name, cache_path)
+        except FileExistsError:
+            if not os.path.isfile(cache_path):
+                raise
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(tmp.name)
+
+
+def _extract_node_archive(dl_contents, src_dir, args):
+    """
+    Extract the downloaded node archive into src_dir
+    """
+    is_zip = is_WIN or is_CYGWIN
+    if is_zip:
         ctx = zipfile.ZipFile(dl_contents)
         members = operator.methodcaller('namelist')
         member_name = lambda s: s  # noqa: E731
@@ -992,13 +1045,33 @@ def download_node_src(node_url, src_dir, args):
             for member in members(archive)
             if re.match(rexp_string, member_name(member)) is None
         ]
-        if (is_WIN or is_CYGWIN) and args.parallel_extract:
+        if is_zip and args.parallel_extract:
             _extract_zip(archive, src_dir, extract_list)
         # filter= is a tarfile-only argument, zipfile has no such option
-        elif sys.version_info >= (3, 12) and not (is_WIN or is_CYGWIN):
+        elif sys.version_info >= (3, 12) and not is_zip:
             archive.extractall(src_dir, extract_list, filter="data")
         else:
             archive.extractall(src_dir, extract_list)
+
+
+def download_node_src(node_url, src_dir, args):
+    """
+    Download source code
+    """
+    cache_path = cached = None
+    if getattr(args, 'cache_dir', None):
+        cache_path = _node_cache_path(args.cache_dir, node_url)
+        cached = _read_node_cache(cache_path)
+    logger.info('.', extra=dict(continued=True))
+    dl_contents = cached
+    if dl_contents is None:
+        dl_contents = _download_node_file(node_url)
+    logger.info('.', extra=dict(continued=True))
+
+    _extract_node_archive(dl_contents, src_dir, args)
+
+    if cache_path is not None and cached is None:
+        _write_node_cache(cache_path, dl_contents.getvalue())
 
 
 def make_certifi_context():

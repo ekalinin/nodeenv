@@ -1018,6 +1018,94 @@ def test_download_node_src_zip(tmpdir):
     assert not os.path.exists(os.path.join(node_dir, 'README.md'))
 
 
+def test_download_node_src_cache_hit(tmpdir, monkeypatch):
+    """--cache-dir downloads an archive once for every environment #406"""
+    monkeypatch.setenv('HOME', tmpdir.strpath)
+    monkeypatch.setenv('USERPROFILE', tmpdir.strpath)
+
+    class args:
+        node = '22.14.0'
+        parallel_extract = True
+        cache_dir = '~/cache'
+
+    with mock.patch.object(nodeenv, 'is_WIN', True), \
+            mock.patch.object(nodeenv, '_download_node_file',
+                              return_value=_zip_with_node(args.node)) as dl:
+        for env in ('env1', 'env2'):
+            nodeenv.download_node_src('https://dummy/node.zip',
+                                      tmpdir.join(env).strpath, args)
+
+    dl.assert_called_once_with('https://dummy/node.zip')
+    for env in ('env1', 'env2'):
+        assert tmpdir.join(env, 'node-v22.14.0-win-x64', 'node.exe').check()
+    [entry] = tmpdir.join('cache').listdir()
+    assert entry.basename.endswith('-node.zip')
+
+
+def test_download_node_src_cache_keeps_mirrors_apart(tmpdir):
+    """Mirrors that serve the same archive name never share an entry #406"""
+    class args:
+        node = '22.14.0'
+        cache_dir = tmpdir.join('cache').strpath
+
+    urls = ['https://%s.example/v22.14.0/node-v22.14.0.tar.gz' % mirror
+            for mirror in ('one', 'two')]
+    tarballs = dict(
+        (url, _npm_tarball({'node-v22.14.0/mirror': (url, 0o644)}))
+        for url in urls)
+
+    def download(url):
+        return io.BytesIO(tarballs[url])
+
+    with mock.patch.object(nodeenv, 'is_WIN', False), \
+            mock.patch.object(nodeenv, 'is_CYGWIN', False), \
+            mock.patch.object(nodeenv, '_download_node_file',
+                              side_effect=download) as dl:
+        for i, url in enumerate(urls * 2):
+            src_dir = tmpdir.join('src%d' % i)
+            nodeenv.download_node_src(url, src_dir.strpath, args)
+            assert src_dir.join('node-v22.14.0', 'mirror').read() == url
+
+    assert [c[0][0] for c in dl.call_args_list] == urls
+    assert len(tmpdir.join('cache').listdir()) == 2
+
+
+def test_download_node_src_cache_read_error(tmpdir):
+    """An entry that cannot be read is an error, not a cache miss #406"""
+    class args:
+        node = '22.14.0'
+        cache_dir = tmpdir.join('cache').strpath
+
+    with mock.patch.object(nodeenv, 'open', create=True,
+                           side_effect=PermissionError('denied')), \
+            mock.patch.object(nodeenv, '_download_node_file') as dl:
+        with pytest.raises(PermissionError):
+            nodeenv.download_node_src('https://dummy/node.zip',
+                                      tmpdir.join('src').strpath, args)
+
+    dl.assert_not_called()
+
+
+def test_write_node_cache_keeps_concurrent_entry(tmpdir):
+    """On Windows the nodeenv that published an entry first wins #406"""
+    entry = tmpdir.join('cache', 'digest-node.zip')
+
+    def rename(src, dst):
+        assert os.path.dirname(src) == os.path.dirname(dst)
+        with open(src, 'rb') as f:
+            assert f.read() == b'archive'
+        entry.write_binary(b'published first')
+        raise FileExistsError(dst)
+
+    with mock.patch.object(nodeenv.os, 'rename',
+                           side_effect=rename) as m_rename:
+        nodeenv._write_node_cache(entry.strpath, b'archive')
+
+    m_rename.assert_called_once()
+    assert tmpdir.join('cache').listdir() == [entry]
+    assert entry.read_binary() == b'published first'
+
+
 def _zip_tree(node_version, n_files, dir_entries=True):
     """
     A zip shaped like the node.js Windows archive: nested directories,

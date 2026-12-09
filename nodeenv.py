@@ -1602,7 +1602,7 @@ def print_node_versions():
         versions[pos:pos + 8] for pos in range(0, len(versions), 8)
     ]
     for chunk in chunks_of_8:
-        logger.info('\t'.join(chunk))
+        print('\t'.join(chunk))
 
 
 def _has_platform_build(version_entry):

@@ -426,10 +426,6 @@ def mock_musl_platform():
             yield
 
 
-def mck_to_out(mck):
-    return '\n'.join(call[0][0] for call in mck.call_args_list)
-
-
 @pytest.mark.usefixtures('mock_index_json')
 def test_get_node_versions():
     versions = nodeenv.get_node_versions()
@@ -440,13 +436,13 @@ def test_get_node_versions():
 
 
 @pytest.mark.usefixtures('mock_index_json')
-def test_print_node_versions(cap_logging_info):
+def test_print_node_versions(capsys):
     nodeenv.print_node_versions()
-    printed = mck_to_out(cap_logging_info)
+    printed = capsys.readouterr().out
     assert printed.startswith(
         '0.1.14\t0.1.15\t0.1.16\t0.1.17\t0.1.18\t0.1.19\t0.1.20\t0.1.21\n'
     )
-    assert printed.endswith('\n13.1.0\t13.2.0\t13.3.0\t13.4.0\t13.5.0')
+    assert printed.endswith('\n13.1.0\t13.2.0\t13.3.0\t13.4.0\t13.5.0\n')
     tabs_per_line = [line.count('\t') for line in printed.splitlines()]
     # 8 items per line = 7 tabs
     # The last line contains the remaining 5 items
@@ -595,7 +591,7 @@ def test_create_environment_force_reinstalls_node(tmpdir):
     assert _count_install_node(tmpdir, opts, (26, 9, 0)) == 1
 
 
-def test_mirror_option():
+def test_mirror_option(capsys):
     urls = [('https://npm.taobao.org/mirrors/node',
              'https://npm.taobao.org/mirrors/node/index.json'),
             ('npm.some-mirror.com',
@@ -618,27 +614,47 @@ def test_mirror_option():
             else:
                 test_argv = argv
             with mock.patch.object(sys, 'argv', test_argv), \
-                mock.patch.object(nodeenv.logger, 'info') as mock_logger, \
                 mock.patch.object(nodeenv, 'urlopen',
                                   side_effect=rewind) as mock_urlopen:
                 nodeenv.src_base_url = None
                 nodeenv.main()
                 mock_urlopen.assert_called_with(url)
-                mock_logger.assert_called()
+                assert capsys.readouterr().out.startswith('0.1.14\t')
 
 
-def test_mirror_option_local_directory(tmpdir):
-    """A local directory is a valid mirror, see #193"""
-    tmpdir.join('index.json').write(
-        '[{"version": "v99.0.0", "date": "2026-01-01", "lts": false,'
-        ' "files": ["linux-x64", "linux-x64-musl", "linux-riscv64"]}]')
-    mirror = pathlib.Path(str(tmpdir)).as_uri()
-    argv = [__file__, '--list', '--mirror=' + mirror]
+def _list_local_mirror(mirror_dir, versions, capsys):
+    """
+    Run `nodeenv --list` against a local directory mirror of `versions`,
+    oldest first, and return what it wrote to stdout and to stderr
+    """
+    mirror_dir.join('index.json').write(json.dumps([
+        {'version': 'v' + version, 'date': '2026-01-01', 'lts': False,
+         'files': ['linux-x64', 'linux-x64-musl', 'linux-riscv64']}
+        for version in reversed(versions)]))
+    mirror = pathlib.Path(str(mirror_dir)).as_uri()
+    argv = [__file__, '--list', '--node=latest', '--mirror=' + mirror]
+    handler, = nodeenv.logger.handlers
     with mock.patch.object(sys, 'argv', argv), \
-            mock.patch.object(nodeenv.logger, 'info') as mock_logger:
+            mock.patch.object(handler, 'stream', sys.stderr):
         nodeenv.src_base_url = None
         nodeenv.main()
-        mock_logger.assert_called_with('99.0.0')
+    return capsys.readouterr()
+
+
+def test_mirror_option_local_directory(tmpdir, capsys):
+    """A local directory is a valid mirror, see #193"""
+    out, err = _list_local_mirror(tmpdir, ['99.0.0'], capsys)
+    assert out == '99.0.0\n'
+    assert err == ''
+
+
+def test_list_prints_versions_to_stdout(tmpdir, capsys):
+    """--list writes the versions, eight per line, to stdout only"""
+    versions = ['%d.0.0' % major for major in range(1, 11)]
+    out, err = _list_local_mirror(tmpdir, versions, capsys)
+    assert out == ('1.0.0\t2.0.0\t3.0.0\t4.0.0\t5.0.0\t6.0.0\t7.0.0\t8.0.0\n'
+                   '9.0.0\t10.0.0\n')
+    assert err == ''
 
 
 def test_config_strips_quotes(tmpdir):
@@ -743,31 +759,29 @@ def auth_mirror(monkeypatch):
     # me@corp.com:p/ss, a URL has room for these characters only encoded
     ('me%40corp.com:p%2Fss', 'Basic bWVAY29ycC5jb206cC9zcw=='),
 ])
-def test_mirror_credentials_are_sent_as_basic_auth(auth_mirror,
+def test_mirror_credentials_are_sent_as_basic_auth(auth_mirror, capsys,
                                                    userinfo, header):
     """user:password@ in --mirror authenticates to the mirror, see #321"""
     port, seen = auth_mirror
     mirror = 'http://%s@127.0.0.1:%d' % (userinfo, port)
     argv = [__file__, '--list', '--mirror=' + mirror]
-    with mock.patch.object(sys, 'argv', argv), \
-            mock.patch.object(nodeenv.logger, 'info') as mock_logger:
+    with mock.patch.object(sys, 'argv', argv):
         nodeenv.src_base_url = None
         nodeenv.main()
-        mock_logger.assert_called_with('99.0.0')
+        assert capsys.readouterr().out == '99.0.0\n'
 
     assert set(seen) == {('/index.json', header)}
 
 
-def test_mirror_credentials_do_not_follow_redirects(auth_mirror):
+def test_mirror_credentials_do_not_follow_redirects(auth_mirror, capsys):
     """A redirect may lead to another host, the password stays behind"""
     port, seen = auth_mirror
     mirror = 'http://user:secret@127.0.0.1:%d/moved' % port
     argv = [__file__, '--list', '--mirror=' + mirror]
-    with mock.patch.object(sys, 'argv', argv), \
-            mock.patch.object(nodeenv.logger, 'info') as mock_logger:
+    with mock.patch.object(sys, 'argv', argv):
         nodeenv.src_base_url = None
         nodeenv.main()
-        mock_logger.assert_called_with('99.0.0')
+        assert capsys.readouterr().out == '99.0.0\n'
 
     assert set(seen) == {('/moved/index.json', 'Basic dXNlcjpzZWNyZXQ='),
                          ('/cdn/index.json', None)}

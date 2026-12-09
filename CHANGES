@@ -12,6 +12,9 @@ Version [unreleased]
   version, such as ``--node=">= 20 < 22"``, resolves like ``">=20 <22"``
   instead of failing with a ``ValueError``. A follow-up to the npm-style
   ranges of `#152 <https://github.com/ekalinin/nodeenv/issues/152>`_
+- ``nodeenv --list`` prints the versions to stdout instead of stderr, so
+  redirecting or piping its output captures the list
+  `#477 <https://github.com/ekalinin/nodeenv/pull/477>`_
 - In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
   contains a space, instead of failing with ``ambiguous redirect``
   `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_

@@ -424,7 +424,18 @@ def create_logger():
     return loggr
 
 
-logger = create_logger()
+def _setup_cli_logger():
+    """
+    Configure the nodeenv logger once for command line use
+    """
+    loggr = logging.getLogger("nodeenv")
+    if not any(isinstance(h, _StreamHandler) for h in loggr.handlers):
+        return create_logger()
+    loggr.setLevel(logging.INFO)
+    return loggr
+
+
+logger = logging.getLogger("nodeenv")
 
 
 class PrintCompletionAction(argparse.Action):
@@ -1720,6 +1731,8 @@ def main():
     """
     Entry point
     """
+    _setup_cli_logger()
+
     # quick&dirty way to help update the README
     if "--dump-config-defaults" in sys.argv:
         Config._dump()

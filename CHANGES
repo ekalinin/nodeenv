@@ -10,6 +10,10 @@ Version [unreleased]
   in the process writes records: only nodeenv's own handler keeps a
   continued message on the same line
   `#185 <https://github.com/ekalinin/nodeenv/issues/185>`_
+- Importing nodeenv no longer sets the level of the ``nodeenv`` logger or
+  adds a handler to it: only running the command line entry point
+  configures its console output
+  `#185 <https://github.com/ekalinin/nodeenv/issues/185>`_
 - `env_dir` in the `[nodeenv]` section of the config file sets DEST_DIR for
   runs that pass neither DEST_DIR nor `-p`. DEST_DIR on the command line and
   `-p` take precedence over it

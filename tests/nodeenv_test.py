@@ -453,6 +453,34 @@ def test_print_node_versions(cap_logging_info):
     assert tabs_per_line == [7] * 60 + [4]
 
 
+def test_import_preserves_application_logging():
+    import subprocess
+    import sys
+
+    probe = '''
+import io
+import logging
+
+stream = io.StringIO()
+handler = logging.StreamHandler(stream)
+app_logger = logging.getLogger("nodeenv")
+app_logger.setLevel(logging.WARNING)
+app_logger.addHandler(handler)
+
+import nodeenv
+
+nodeenv.logger.info("info")
+nodeenv.logger.warning("warning")
+assert app_logger.level == logging.WARNING, "import changed the logger level"
+assert app_logger.handlers == [handler], "import installed a handler"
+assert stream.getvalue().splitlines() == ["warning"]
+'''
+    run = subprocess.run([sys.executable, "-c", probe], capture_output=True,
+                         text=True, timeout=30)
+    assert run.returncode == 0, run.stderr
+    assert not run.stderr
+
+
 def test_logger_leaves_other_stream_handlers_alone():
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
@@ -463,10 +491,13 @@ def test_logger_leaves_other_stream_handlers_alone():
 
 def test_logger_continued_record_has_no_newline():
     stream = io.StringIO()
-    handler, = nodeenv.logger.handlers
+    local_logger = logging.Logger('nodeenv')
+    with mock.patch.object(logging, 'getLogger', return_value=local_logger):
+        nodeenv._setup_cli_logger()
+    handler, = local_logger.handlers
     with mock.patch.object(handler, 'stream', stream):
-        nodeenv.logger.info(' * Install ... ', extra=dict(continued=True))
-        nodeenv.logger.info('done.')
+        local_logger.info(' * Install ... ', extra=dict(continued=True))
+        local_logger.info('done.')
     assert stream.getvalue() == ' * Install ... done.\n'
 
 

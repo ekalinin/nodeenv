@@ -618,11 +618,11 @@ def test_mirror_option(capsys):
                                   side_effect=rewind) as mock_urlopen:
                 nodeenv.src_base_url = None
                 nodeenv.main()
-                mock_urlopen.assert_called_with(url)
+                mock_urlopen.assert_called_once_with(url)
                 assert capsys.readouterr().out.startswith('0.1.14\t')
 
 
-def _list_local_mirror(mirror_dir, versions, capsys):
+def _list_local_mirror(mirror_dir, versions, capsys, node='latest'):
     """
     Run `nodeenv --list` against a local directory mirror of `versions`,
     oldest first, and return what it wrote to stdout and to stderr
@@ -632,7 +632,7 @@ def _list_local_mirror(mirror_dir, versions, capsys):
          'files': ['linux-x64', 'linux-x64-musl', 'linux-riscv64']}
         for version in reversed(versions)]))
     mirror = pathlib.Path(str(mirror_dir)).as_uri()
-    argv = [__file__, '--list', '--node=latest', '--mirror=' + mirror]
+    argv = [__file__, '--list', '--node=' + node, '--mirror=' + mirror]
     handler, = nodeenv.logger.handlers
     with mock.patch.object(sys, 'argv', argv), \
             mock.patch.object(handler, 'stream', sys.stderr):
@@ -641,9 +641,10 @@ def _list_local_mirror(mirror_dir, versions, capsys):
     return capsys.readouterr()
 
 
-def test_mirror_option_local_directory(tmpdir, capsys):
+@pytest.mark.parametrize('node', ['latest', '999'])
+def test_mirror_option_local_directory(tmpdir, capsys, node):
     """A local directory is a valid mirror, see #193"""
-    out, err = _list_local_mirror(tmpdir, ['99.0.0'], capsys)
+    out, err = _list_local_mirror(tmpdir, ['99.0.0'], capsys, node=node)
     assert out == '99.0.0\n'
     assert err == ''
 

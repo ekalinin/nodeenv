@@ -1796,10 +1796,13 @@ def main():
         src_base_url = 'https://%s/download/release' % src_domain
     src_base_url, src_auth = split_url_auth(src_base_url)
 
+    if args.list:
+        print_node_versions()
+        return
+
     # Decide on the system node before any version resolution, so that
     # a found system node never triggers a request for index.json
-    if args.prefer_system and not args.list and \
-            args.node.lower() != 'system':
+    if args.prefer_system and args.node.lower() != 'system':
         if is_WIN:
             logger.warning(' * --prefer-system is not supported on win32, '
                            'installing node')
@@ -1812,7 +1815,7 @@ def main():
                 logger.info(' * System node not found, installing %s'
                             % (args.node or 'latest'))
 
-    if args.isolate_npm and is_WIN and not args.list:
+    if args.isolate_npm and is_WIN:
         logger.warning(' * --isolate-npm is not supported on win32, '
                        'ignored')
 
@@ -1826,9 +1829,7 @@ def main():
             logger.info(" * Resolved '%s' to %s" % (args.node, resolved))
         args.node = resolved
 
-    if args.list:
-        print_node_versions()
-    elif args.update:
+    if args.update:
         env_dir = get_env_dir(args)
         install_packages(env_dir, args)
     else:

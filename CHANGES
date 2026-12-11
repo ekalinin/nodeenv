@@ -3,8 +3,9 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
-- An invalid `--node` version, such as `lst`, is reported by name before
-  the environment directory is created, instead of with a traceback
+- A ``--node`` value that can't be parsed as a version, such as ``lst``,
+  is reported by name before the environment directory is created,
+  instead of with a traceback
   `#478 <https://github.com/ekalinin/nodeenv/issues/478>`_
 - With ``-p`` and no directory, nodeenv run from a system Python, outside
   any virtualenv or conda env, installs node into an existing named

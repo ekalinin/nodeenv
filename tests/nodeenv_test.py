@@ -1569,7 +1569,7 @@ def test_main_rejects_invalid_version_before_creating_env(tmpdir):
     (['--update', 'env'], 'install_packages'),
 ))
 def test_main_list_and_update_keep_invalid_version(action, target):
-    argv = ['nodeenv', '--node', 'lst'] + action
+    argv = ['nodeenv', '-C', '', '--node', 'lst'] + action
     with mock.patch.object(sys, 'argv', argv), \
             mock.patch.object(nodeenv, target) as mck:
         nodeenv.main()

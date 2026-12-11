@@ -1446,6 +1446,26 @@ def test_match_node_range(spec, version, expected):
     assert nodeenv.match_node_range(version, ranges) is expected
 
 
+@pytest.mark.parametrize(
+    ('spec', 'version', 'expected'),
+    [
+        ('>=20.0.0-0', '20.0.0', True),
+        ('>=20.0.0-0', '19.9.0', False),
+        ('>20.0.0-rc.1', '20.0.0', True),
+        ('<=20.0.0-rc.1', '20.0.0', False),
+        ('<=20.0.0-rc.1', '19.9.0', True),
+        ('^20.1.0-rc.1', '20.20.2', True),
+        ('>=20.0.0+build <20.0.1', '20.0.0', True),
+        ('>=20.0.0+build <20.0.1', '20.0.1', False),
+    ],
+)
+def test_operator_prerelease_and_build_ranges(spec, version, expected):
+    ranges = nodeenv.parse_node_range(spec)
+    assert ranges
+    version_tuple = nodeenv.parse_version(version)
+    assert nodeenv.match_node_range(version_tuple, ranges) is expected
+
+
 @pytest.mark.usefixtures('mock_index_json', 'mock_host_platform')
 @pytest.mark.parametrize(
     ('spec', 'expected'),

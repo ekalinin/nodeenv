@@ -198,11 +198,16 @@ def parse_version(version_str):
 
 _EXACT_VERSION_RE = re.compile(r'^v?\d+\.\d+\.\d+(\+\S*)?$')
 
+_PRERELEASE_IDENTIFIER = r'(?:0|[1-9]\d*|\d*[a-zA-Z-][a-zA-Z0-9-]*)'
+_PRERELEASE_STABLE_OPS = {'>': ('>=',), '<=': ('<',), '=': ('>', '<')}
 _COMPARATOR_RE = re.compile(
     r'^(?P<op>\^|~|>=|<=|>|<|=)?\s*'
     r'v?(?P<major>\d+|[xX*])'
     r'(?:\.(?P<minor>\d+|[xX*]))?'
-    r'(?:\.(?P<patch>\d+|[xX*]))?$'
+    r'(?:\.(?P<patch>\d+|[xX*]))?'
+    r'(?P<suffix>(?:-(?P<pre>{0}(?:\.{0})*))?'
+    r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$'
+    .format(_PRERELEASE_IDENTIFIER)
 )
 
 _OPERATOR_SPACE_RE = re.compile(r'(?<!\S)(\^|~|>=|<=|>|<|=)\s+(?=v?\d)')
@@ -304,16 +309,26 @@ def _parse_comparator(token):
     """
     Parse one comparator, return None if it is not valid
 
-    `>` and `<` with a wildcard major match no version, as in npm,
-    so they become `<0.0.0`.
+    Pre-release and build suffixes need an explicit operator and a full
+    numeric version. Only stable releases are candidates, so a pre-release
+    turns `>` into `>=` and `<=` into `<`, and `=` matches nothing.
+
+    Without a suffix, `>` and `<` with a wildcard major match no version,
+    as in npm, so they become `<0.0.0`.
     """
     match = _COMPARATOR_RE.match(token)
     if match is None:
         return None
-    op = match.group('op')
-    if op in ('>', '<') and _is_wildcard(match.group('major')):
+    op, pre, suffix = match.group('op', 'pre', 'suffix')
+    core = match.group('major', 'minor', 'patch')
+    if suffix and (op is None or any(map(_is_wildcard, core))):
+        return None
+    if op in ('>', '<') and _is_wildcard(core[0]):
         return [('<', (0, 0, 0))]
-    return _comparator_constraints(match)
+    if pre is None or op not in _PRERELEASE_STABLE_OPS:
+        return _comparator_constraints(match)
+    low = tuple(map(int, core))
+    return [(stable_op, low) for stable_op in _PRERELEASE_STABLE_OPS[op]]
 
 
 def parse_node_range(spec):

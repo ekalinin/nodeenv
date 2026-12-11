@@ -196,6 +196,8 @@ def parse_version(version_str):
     return tuple(map(int, v))
 
 
+_TILDE_ARROW_RE = re.compile(r'(^|\|\||\s)~>\s*(?=v?[0-9xX*])')
+
 _EXACT_VERSION_RE = re.compile(r'^v?\d+\.\d+\.\d+(\+\S*)?$')
 
 _COMPARATOR_RE = re.compile(
@@ -326,6 +328,7 @@ def parse_node_range(spec):
     if not spec:
         return None
 
+    spec = _TILDE_ARROW_RE.sub(r'\1~', spec)
     ranges = []
     for alternative in spec.split('||'):
         tokens = _OPERATOR_SPACE_RE.sub(r'\1', alternative).split()

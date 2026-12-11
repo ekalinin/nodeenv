@@ -19,6 +19,10 @@ Version [unreleased]
 - ``nodeenv --list`` prints the versions to stdout instead of stderr, so
   redirecting or piping its output captures the list
   `#477 <https://github.com/ekalinin/nodeenv/pull/477>`_
+- ``--node`` and ``.node-version`` accept npm's ``~>`` alias of the ``~``
+  range, for example ``--node="~>20"``, instead of failing with a
+  ``ValueError``
+  `#480 <https://github.com/ekalinin/nodeenv/issues/480>`_
 - In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
   contains a space, instead of failing with ``ambiguous redirect``
   `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_

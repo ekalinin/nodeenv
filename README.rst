@@ -240,6 +240,8 @@ Install the highest node.js release matching a version range::
     $ nodeenv --node=">=20 <22" env-20
 
 Ranges use `npm semver syntax`_ and also work in a ``.node-version`` file.
+As in npm, ``~>`` is an alias of ``~``: ``--node="~>20"`` is the same as
+``--node="~20"``.
 
 .. _npm semver syntax: https://docs.npmjs.com/cli/v10/using-npm/semver
 

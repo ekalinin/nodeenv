@@ -95,6 +95,12 @@ def plan_moves(source, destination):
         raise ValueError(
             'Source must be a directory on the same filesystem as the venv')
 
+    if ((source / 'Scripts' / 'node.exe').exists()
+            and (destination / 'Scripts' / 'node.exe').exists()):
+        raise ValueError(
+            'Both source and destination contain node.exe; '
+            'cannot safely combine Node installations')
+
     moves = []
     skipped = []
     pending = [(source, destination)]

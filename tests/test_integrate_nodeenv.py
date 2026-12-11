@@ -104,6 +104,43 @@ def test_overlapping_environments_are_rejected(tmp_path, relationship):
         migration.plan_moves(source, destination)
 
 
+@WINDOWS
+@pytest.mark.parametrize('dry_run', [False, True])
+def test_existing_node_installations_are_rejected_before_moving(
+        environments, activate, monkeypatch, capsys, dry_run):
+    source, destination = environments
+    write(destination / 'Scripts' / 'node.exe', b'existing Node')
+    write(source / 'Scripts' / 'node_modules' / 'npm' / 'new.js', b'new')
+    write(destination / 'Scripts' / 'node_modules' / 'npm' / 'old.js', b'old')
+    before = snapshot(source.parent)
+    options = ['--source', source, '--venv', destination]
+    if dry_run:
+        options.append('--dry-run')
+
+    with pytest.raises(SystemExit) as error:
+        invoke(monkeypatch, *options)
+
+    assert error.value.code == 1
+    assert 'Both source and destination contain node.exe' in (
+        capsys.readouterr().err)
+    assert snapshot(source.parent) == before
+    activate.assert_not_called()
+
+
+@WINDOWS
+def test_retry_after_failed_activation(environments, activate, monkeypatch):
+    source, destination = environments
+    activate.side_effect = [OSError('activation failed'), None]
+
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, '--source', source, '--venv', destination)
+
+    assert not (source / 'Scripts' / 'node.exe').exists()
+    invoke(monkeypatch, '--source', source, '--venv', destination)
+    assert activate.call_count == 2
+    assert (destination / 'Scripts' / 'node.exe').is_file()
+
+
 @pytest.mark.parametrize('source_is_directory', [False, True])
 def test_file_directory_collision_is_rejected(tmp_path, source_is_directory):
     source = tmp_path / 'env'

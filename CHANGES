@@ -3,6 +3,10 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- The default ``--clean-src`` downloads and builds in a private temporary
+  directory and preserves existing ``src`` contents, including editable
+  pip checkouts under ``-p``
+  `#491 <https://github.com/ekalinin/nodeenv/issues/491>`_
 - With ``-p`` and no directory, nodeenv run from a system Python, outside
   any virtualenv or conda env, installs node into an existing named
   (non-base) conda env from ``CONDA_PREFIX``, rejecting ``base`` and

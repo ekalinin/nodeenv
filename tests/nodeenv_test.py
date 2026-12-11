@@ -1381,7 +1381,7 @@ def test_parse_node_range(spec, expected):
     (
         '', 'abc', 'system', 'latest', 'lts', '1.2.3.4', '>=', 'v', '4-6',
         '4 - 6 - 8', '>=20 <abc', '23.0.0-nightly20240101abcdef',
-        '> = 20', '>= = 20',
+        '> = 20', '>= = 20', '8 || abc', '|| abc', '8 || || >=', '   ',
     ),
 )
 def test_parse_node_range_invalid(spec):
@@ -1463,6 +1463,10 @@ def test_match_node_range(spec, version, expected):
         ('>* || 10', '10.18.0'),
         ('<x || 8', '8.17.0'),
         ('>=*', '13.5.0'),
+        ('8 ||', '13.5.0'),
+        ('|| >=24', '13.5.0'),
+        ('8 || || 10', '13.5.0'),
+        ('||', '13.5.0'),
     ),
 )
 def test_resolve_node_version(spec, expected):

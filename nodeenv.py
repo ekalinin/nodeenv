@@ -323,14 +323,12 @@ def parse_node_range(spec):
     Return a list of alternatives, each a list of (operator, version)
     constraints that must all hold, or None if `spec` is not a range.
     """
-    if not spec:
+    if not spec or spec.isspace():
         return None
 
     ranges = []
     for alternative in spec.split('||'):
         tokens = _OPERATOR_SPACE_RE.sub(r'\1', alternative).split()
-        if not tokens:
-            return None
 
         if '-' in tokens:
             # hyphen range: `4.3.1 - 6.2.0`

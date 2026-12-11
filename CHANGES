@@ -3,6 +3,10 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- An npm-style range with an empty ``||`` alternative, such as
+  ``--node="8 ||"`` or ``--node="||"``, matches any version and
+  resolves to the newest stable release, as npm does, instead of failing
+  `#487 <https://github.com/ekalinin/nodeenv/issues/487>`_
 - With ``-p`` and no directory, nodeenv run from a system Python, outside
   any virtualenv or conda env, installs node into an existing named
   (non-base) conda env from ``CONDA_PREFIX``, rejecting ``base`` and

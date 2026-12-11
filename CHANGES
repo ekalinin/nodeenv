@@ -8,6 +8,10 @@ Version [unreleased]
   (non-base) conda env from ``CONDA_PREFIX``, rejecting ``base`` and
   absent or non-conda prefixes. ``VIRTUAL_ENV`` keeps precedence.
   `#483 <https://github.com/ekalinin/nodeenv/issues/483>`_
+- Treat strict wildcard major ranges such as `>*` and `<x` as
+  unsatisfiable, as npm does. In `>* || 16.x`, the 16.x alternative can
+  still match
+  `#479 <https://github.com/ekalinin/nodeenv/issues/479>`_
 - A version range with a space between an operator and a numeric
   version, such as ``--node=">= 20 < 22"``, resolves like ``">=20 <22"``
   instead of failing with a ``ValueError``. A follow-up to the npm-style

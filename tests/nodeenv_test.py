@@ -1331,6 +1331,17 @@ def test_pad_version():
                 [('>=', (10, 0, 0)), ('<', (11, 0, 0))],
             ],
         ),
+        ('>*', [[('<', (0, 0, 0))]]),
+        ('<x', [[('<', (0, 0, 0))]]),
+        ('<*.*.*', [[('<', (0, 0, 0))]]),
+        (
+            '>* || 16.x',
+            [[('<', (0, 0, 0))], [('>=', (16, 0, 0)), ('<', (17, 0, 0))]],
+        ),
+        ('>=*', [[]]),
+        ('<=x', [[]]),
+        ('^*', [[]]),
+        ('~x', [[]]),
         (
             '8 || >= 10',
             [
@@ -1409,6 +1420,11 @@ def test_is_exact_version(spec, expected):
         ('22', (22, 0, 0), True),
         # a two-part version tuple is padded before comparing
         ('~4.3', (4, 3), True),
+        ('>*', (13, 5, 0), False),
+        ('<x', (0, 1, 14), False),
+        ('>* || 16.x', (13, 5, 0), False),
+        ('>* || 16.x', (16, 20, 2), True),
+        ('>=*', (13, 5, 0), True),
     ),
 )
 def test_match_node_range(spec, version, expected):
@@ -1430,6 +1446,9 @@ def test_match_node_range(spec, version, expected):
         ('4 - 6', '6.17.1'),
         ('>4.3', '13.5.0'),
         ('*', '13.5.0'),
+        ('>* || 10', '10.18.0'),
+        ('<x || 8', '8.17.0'),
+        ('>=*', '13.5.0'),
     ),
 )
 def test_resolve_node_version(spec, expected):
@@ -1447,6 +1466,17 @@ def test_resolve_node_version_no_match():
     with pytest.raises(SystemExit) as excinfo:
         nodeenv.resolve_node_version('^0.0.3')
     assert excinfo.value.code == 1
+
+
+@pytest.mark.usefixtures('mock_index_json', 'mock_host_platform')
+@pytest.mark.parametrize('spec', ('>*', '<x', '>X.x', '>* || 16.x'))
+def test_resolve_node_version_strict_wildcard_matches_nothing(spec):
+    with mock.patch.object(nodeenv.logger, 'error') as m_error:
+        with pytest.raises(SystemExit) as excinfo:
+            nodeenv.resolve_node_version(spec)
+    assert excinfo.value.code == 1
+    assert _logged_errors(m_error) == (
+        "No available node.js version matches '%s'" % spec)
 
 
 @pytest.mark.parametrize('spec', ('abc', '23.0.0-nightly20240101abcdef'))

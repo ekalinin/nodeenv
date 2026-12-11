@@ -19,6 +19,10 @@ Version [unreleased]
 - ``nodeenv --list`` prints the versions to stdout instead of stderr, so
   redirecting or piping its output captures the list
   `#477 <https://github.com/ekalinin/nodeenv/pull/477>`_
+- Version comparators with prerelease or build suffixes resolve against
+  stable Node.js releases without a traceback. Standalone nightly
+  versions keep their existing behavior.
+  `#488 <https://github.com/ekalinin/nodeenv/issues/488>`_
 - In bash, ``freeze FILE`` and ``freeze -l FILE`` write FILE when its path
   contains a space, instead of failing with ``ambiguous redirect``
   `#475 <https://github.com/ekalinin/nodeenv/pull/475>`_

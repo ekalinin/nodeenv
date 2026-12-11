@@ -35,7 +35,7 @@ jobs:
 
       - name: Run flake8
         run: |
-          flake8 --extend-ignore=E127 nodeenv.py tests
+          flake8 --extend-ignore=E127 nodeenv.py tests utils
 
   activate-shells:
     runs-on: ubuntu-latest

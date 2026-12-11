@@ -25,6 +25,7 @@ import operator
 import argparse
 import subprocess
 import tarfile
+import tempfile
 import time
 from shlex import quote as _quote
 import platform
@@ -630,7 +631,8 @@ def make_parser():
     parser.add_argument(
         '--clean-src', '-c', dest='clean_src',
         action='store_true', default=Config.clean_src,
-        help='Remove "src" directory after installation (default)')
+        help='Download and build in a private temporary directory inside '
+        'the environment and remove it after installation (default)')
 
     parser.add_argument(
         '--no-clean-src', dest='clean_src',
@@ -1561,8 +1563,12 @@ def create_environment(env_dir, args):
         logger.info(' * Environment already exists: %s', env_dir)
         if not args.force:
             sys.exit(2)
-    src_dir = abspath(join(env_dir, 'src'))
-    mkdir(src_dir)
+    os.makedirs(env_dir, exist_ok=True)
+    if args.clean_src:
+        src_dir = tempfile.mkdtemp(dir=abspath(env_dir))
+    else:
+        src_dir = abspath(join(env_dir, 'src'))
+        mkdir(src_dir)
 
     if args.node == "system":
         mkdir(join(env_dir, 'bin'))

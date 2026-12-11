@@ -437,7 +437,10 @@ Installation options
     authentication, and to no other host.
 
 ``-c, --clean-src``
-    Remove "src" directory after installation. This is the default.
+    Download and build in a private temporary directory inside the
+    environment and remove it after a successful installation. An existing
+    "src" directory, such as a virtualenv's editable checkouts, is left
+    alone. This is the default.
 
 ``--no-clean-src``
     Keep "src" directory after installation. With ``--source`` it holds the

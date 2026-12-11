@@ -1855,6 +1855,17 @@ def test_create_environment_keeps_src_when_asked(tmpdir):
     assert tmpdir.join('src').check(dir=True)
 
 
+def test_create_environment_keeps_existing_src_checkouts(tmpdir):
+    """-p must not remove the virtualenv's editable checkouts, see #491"""
+    work = tmpdir.join('src', 'editable-project', 'work.txt')
+    work.write('uncommitted work\n', ensure=True)
+    _run_create_environment(tmpdir, [])
+    assert work.read() == 'uncommitted work\n'
+    assert [p.basename for p in tmpdir.listdir()] == ['src']
+    assert [p.basename for p in tmpdir.join('src').listdir()] == [
+        'editable-project']
+
+
 def test_parse_args_requirements_can_be_repeated():
     argv = ['nodeenv', '-r', 'a.txt', '-r', 'b.txt', 'env']
     with mock.patch.object(sys, 'argv', argv):

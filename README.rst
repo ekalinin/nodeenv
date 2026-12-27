@@ -310,6 +310,7 @@ Global packages are installed first, then the local ones.
 
 Requirements files are plain text files that contain a list of packages
 to be installed. These text files allow you to create repeatable installations.
+Blank lines and lines starting with ``#`` are ignored.
 Requirements file example::
 
     $ cat ../prod-requirements.txt

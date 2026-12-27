@@ -1365,12 +1365,16 @@ def install_npm_win(env_dir, src_dir, args):
 
 def _read_packages(filenames):
     """
-    Read package names from the given requirements files
+    Read package names from the given requirements files,
+    leaving out the comment lines
     """
     packages = []
     for filename in filenames:
         with open(filename) as f:
-            packages.extend(package.strip() for package in f.readlines())
+            for line in f:
+                package = line.strip()
+                if not package.startswith('#'):
+                    packages.append(package)
     return packages
 
 

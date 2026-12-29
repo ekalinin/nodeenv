@@ -3,6 +3,10 @@ Nodeenv changelog
 
 Version [unreleased]
 --------------------
+- Comment lines in a ``--requirements`` or ``--local-requirements`` file are
+  skipped. Each one ran a bare ``npm install``, which installs the package of
+  the current directory or fails when there is none
+  `#493 <https://github.com/ekalinin/nodeenv/pull/493>`_
 - With ``-p`` and no directory, nodeenv run from a system Python, outside
   any virtualenv or conda env, installs node into an existing named
   (non-base) conda env from ``CONDA_PREFIX``, rejecting ``base`` and

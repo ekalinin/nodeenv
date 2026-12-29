@@ -1908,6 +1908,17 @@ def test_install_packages_installs_local_requirements_without_g(tmpdir):
     assert cmds[1].endswith(' && npm install mime@1.2.1')
 
 
+@pytest.mark.parametrize('flag', ['-r', '--local-requirements'])
+def test_install_packages_skips_comment_lines(tmpdir, flag):
+    # the shell reads "npm install -g # tools" as "npm install -g",
+    # which installs whatever package is in the current directory
+    cmds = _install_packages_commands(tmpdir, [
+        (flag, 'reqs.txt', '# tools\n  # indented\n#\n\nmime@1.2.1\n'),
+    ])
+    assert len(cmds) == 1
+    assert cmds[0].endswith(' mime@1.2.1')
+
+
 @pytest.mark.skipif(nodeenv.is_WIN, reason='-n system is posix only')
 @pytest.mark.usefixtures('mock_host_platform')
 def test_main_prefer_system_uses_system_node(cap_logging_info):
